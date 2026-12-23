@@ -1,0 +1,70 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip3
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run unit tests
+        run: |
+          rustc --edition=2024 --test src/config.rs -o /tmp/cfg_test
+          /tmp/cfg_test
+
+      - name: Build WASM release
+        run: cargo build --release --target wasm32-wasip3
+
+      - name: Prepare release metadata and checksum
+        id: meta
+        run: |
+          VERSION=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          BUILD=$(grep -m1 'PLUGIN_BUILD: u32 = ' src/lib.rs | grep -oE '[0-9]+')
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="v${VERSION}-build.${BUILD}"
+          fi
+          IS_PRE=false
+          if [[ "${VERSION}" == 0.* ]]; then
+            IS_PRE=true
+          fi
+          mkdir -p dist
+          cp target/wasm32-wasip3/release/nxcore.wasm dist/nxcore.wasm
+          (cd dist && sha256sum nxcore.wasm > nxcore.wasm.sha256)
+          HASH=$(cut -d' ' -f1 dist/nxcore.wasm.sha256)
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "name=NXCore v${VERSION} (build ${BUILD})" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${HASH}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ steps.meta.outputs.name }}
+          prerelease: ${{ steps.meta.outputs.prerelease }}
+          body: |
+            Automated WASM build for Pumpkin `0.3.0+`.
+
+            - Commit: `${{ github.sha }}`
+            - Artifact: `nxcore.wasm`
+            - SHA-256: `${{ steps.meta.outputs.sha256 }}`
+          files: |
+            dist/nxcore.wasm
+            dist/nxcore.wasm.sha256

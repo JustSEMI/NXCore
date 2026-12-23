@@ -1,0 +1,21 @@
+[package]
+name = "nxcore"
+version = "0.1.0"
+edition = "2024"
+authors = ["JustSEMI"]
+description = "Core runtime companion required by the NX plugin suite (NXSkills, NXQuests) for Pumpkin."
+license = "MIT"
+keywords = ["pumpkin", "minecraft", "plugin", "core", "nx"]
+categories = ["games"]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+pumpkin-plugin-api = "0.3.0"
+tracing = "0.1"
+
+[profile.release]
+lto = true
+opt-level = "s"
+strip = "symbols"
