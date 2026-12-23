@@ -4,17 +4,17 @@
 
 Plugin inti (dependency wajib) untuk suite plugin NX (`NXSkills`, `NXQuests`, `NXTrade`) di Pumpkin `0.3.0+`, dibuat oleh **JustSEMI**.
 
-- Versi: `v0.1.0` (build `2`) | Lisensi: MIT | Target: `wasm32-wasip3`
+- Versi: `v0.1.0` (build `3`) | Lisensi: MIT | Target: `wasm32-wasip3`
 - Izin: `nxcore:use` (default allow), `nxcore:admin` (OP level 2)
 
 ## Perintah
 
-Alias: `/nx`, `/nxcore`
+Alias: `/nxcore`, `/nx`
 
-- `/nx` atau `/nx help`: menampilkan daftar perintah dan pintasan NX yang aktif
-- `/nx modules` atau `/nx list`: melihat plugin NX yang sedang dimuat
-- `/nx version` atau `/nx ver`: menampilkan versi dan pembuat
-- `/nx reload`: memuat ulang `NXCore` dan modul NX yang terhubung (OP atau konsol)
+- `/nxcore` atau `/nxcore help`: menampilkan daftar perintah dan pintasan NX yang aktif
+- `/nxcore modules` atau `/nxcore list`: melihat plugin NX yang sedang dimuat
+- `/nxcore version` atau `/nxcore ver`: menampilkan versi dan pembuat
+- `/nxcore reload`: memuat ulang `NXCore` dan modul NX yang terhubung (OP atau konsol)
 
 ## Config
 

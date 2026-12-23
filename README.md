@@ -4,17 +4,17 @@ English | [Bahasa Indonesia](README.id.md)
 
 Core dependency for the NX plugin suite (`NXSkills`, `NXQuests`, `NXTrade`) on Pumpkin `0.3.0+`, by **JustSEMI**.
 
-- Version: `v0.1.0` (build `2`) | License: MIT | Target: `wasm32-wasip3`
+- Version: `v0.1.0` (build `3`) | License: MIT | Target: `wasm32-wasip3`
 - Permissions: `nxcore:use` (allow), `nxcore:admin` (OP level 2)
 
 ## Commands
 
-Aliases: `/nx`, `/nxcore`
+Aliases: `/nxcore`, `/nx`
 
-- `/nx` or `/nx help`: show commands and active NX shortcuts
-- `/nx modules` or `/nx list`: list loaded NX plugins
-- `/nx version` or `/nx ver`: show version and author
-- `/nx reload`: reload `NXCore` and connected NX modules (OP or console)
+- `/nxcore` or `/nxcore help`: show commands and active NX shortcuts
+- `/nxcore modules` or `/nxcore list`: list loaded NX plugins
+- `/nxcore version` or `/nxcore ver`: show version and author
+- `/nxcore reload`: reload `NXCore` and connected NX modules (OP or console)
 
 ## Config
 

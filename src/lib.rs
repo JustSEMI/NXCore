@@ -20,7 +20,7 @@ use crate::config::{CoreConfig, Lang, load_or_create_config, tr};
 
 const PLUGIN_AUTHOR: &str = "JustSEMI";
 const PLUGIN_VERSION: &str = env!("CARGO_PKG_VERSION");
-const PLUGIN_BUILD: u32 = 2;
+const PLUGIN_BUILD: u32 = 3;
 const PERM_USE: &str = "nxcore:use";
 const PERM_ADMIN: &str = "nxcore:admin";
 
@@ -41,26 +41,26 @@ const KNOWN_MODULES: [NxModuleSpec; 4] = [
     NxModuleSpec {
         name: "NXCore",
         perm_node: PERM_USE,
-        command: "/nx",
+        command: "/nxcore",
         reload_cmd: None,
     },
     NxModuleSpec {
         name: "NXSkills",
         perm_node: "nxskills:use",
-        command: "/sk",
-        reload_cmd: Some("sk admin reload"),
+        command: "/nxskills",
+        reload_cmd: Some("nxskills admin reload"),
     },
     NxModuleSpec {
         name: "NXQuests",
         perm_node: "nxquests:use",
-        command: "/quest",
-        reload_cmd: Some("quest admin reload"),
+        command: "/nxquests",
+        reload_cmd: Some("nxquests admin reload"),
     },
     NxModuleSpec {
         name: "NXTrade",
         perm_node: "nxtrade:use",
-        command: "/trade",
-        reload_cmd: Some("trade admin reload"),
+        command: "/nxtrade",
+        reload_cmd: Some("nxtrade admin reload"),
     },
 ];
 
@@ -178,14 +178,18 @@ impl CommandHandler for NxHelpCmd {
         ));
         let lines = match cfg.lang {
             Lang::En => [
-                "/nx modules : list installed NX plugins",
-                "/nx version : show NXCore version and author",
-                "/nx reload : reload NXCore and active NX modules (OP)",
+                "/nxcore help : show commands and active NX shortcuts",
+                "/nxcore modules : list installed NX plugins",
+                "/nxcore version : show NXCore version and author",
+                "/nxcore reload : reload NXCore and active NX modules (OP)",
+                "Aliases: /nx",
             ],
             Lang::Id => [
-                "/nx modules : daftar plugin NX yang terpasang",
-                "/nx version : info versi dan pembuat NXCore",
-                "/nx reload : muat ulang config NXCore dan modul NX (OP)",
+                "/nxcore help : tampilkan perintah dan pintasan NX aktif",
+                "/nxcore modules : daftar plugin NX yang terpasang",
+                "/nxcore version : info versi dan pembuat NXCore",
+                "/nxcore reload : muat ulang config NXCore dan modul NX (OP)",
+                "Alias: /nx",
             ],
         };
         for line in lines {
@@ -341,7 +345,7 @@ impl Plugin for NxCorePlugin {
             children: Vec::new(),
         })?;
 
-        let names = vec!["nx".to_string(), "nxcore".to_string()];
+        let names = vec!["nxcore".to_string(), "nx".to_string()];
         let cmd = Command::new(&names, "NXCore suite hub and module manager")
             .then(CommandNode::literal("modules").execute(NxModulesCmd))
             .then(CommandNode::literal("list").execute(NxModulesCmd))
@@ -359,7 +363,7 @@ impl Plugin for NxCorePlugin {
         );
 
         info!(
-            "NXCore v{PLUGIN_VERSION} (build {PLUGIN_BUILD}) by {PLUGIN_AUTHOR} loaded. Run /nx in-game."
+            "NXCore v{PLUGIN_VERSION} (build {PLUGIN_BUILD}) by {PLUGIN_AUTHOR} loaded. Run /nxcore help in-game."
         );
         Ok(())
     }
