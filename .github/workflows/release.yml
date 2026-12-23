@@ -32,8 +32,8 @@ jobs:
       - name: Prepare release metadata and checksum
         id: meta
         run: |
-          VERSION=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
-          BUILD=$(grep -m1 'PLUGIN_BUILD: u32 = ' src/lib.rs | grep -oE '[0-9]+')
+          VERSION=$(sed -nE 's/^version = "([^"]+)".*/\1/p' Cargo.toml | head -n1 | tr -d '\r')
+          BUILD=$(sed -nE 's/.*PLUGIN_BUILD: u32 = ([0-9]+).*/\1/p' src/lib.rs | head -n1 | tr -d '\r')
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF_NAME}"
           else
