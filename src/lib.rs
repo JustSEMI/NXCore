@@ -20,7 +20,7 @@ use crate::config::{CoreConfig, Lang, load_or_create_config, tr};
 
 const PLUGIN_AUTHOR: &str = "JustSEMI";
 const PLUGIN_VERSION: &str = env!("CARGO_PKG_VERSION");
-const PLUGIN_BUILD: u32 = 4;
+const PLUGIN_BUILD: u32 = 5;
 const PERM_USE: &str = "nxcore:use";
 const PERM_ADMIN: &str = "nxcore:admin";
 
@@ -37,7 +37,7 @@ struct NxModuleSpec {
     reload_cmd: Option<&'static str>,
 }
 
-const KNOWN_MODULES: [NxModuleSpec; 4] = [
+const KNOWN_MODULES: [NxModuleSpec; 6] = [
     NxModuleSpec {
         name: "NXCore",
         perm_node: PERM_USE,
@@ -61,6 +61,18 @@ const KNOWN_MODULES: [NxModuleSpec; 4] = [
         perm_node: "nxtrade:use",
         command: "/nxtrade",
         reload_cmd: Some("nxtrade admin reload"),
+    },
+    NxModuleSpec {
+        name: "NXAuth",
+        perm_node: "nxauth:use",
+        command: "/nxauth",
+        reload_cmd: Some("nxauth admin reload"),
+    },
+    NxModuleSpec {
+        name: "NXEssentials",
+        perm_node: "nxessentials:use",
+        command: "/nxessentials",
+        reload_cmd: Some("nxessentials admin reload"),
     },
 ];
 
@@ -118,8 +130,8 @@ impl CommandHandler for NxVersionCmd {
         sender.send_message(rgb_text(
             tr(
                 cfg.lang,
-                "Core dependency for NXSkills, NXQuests, and NXTrade on Pumpkin 0.3.0.",
-                "Plugin inti yang dibutuhkan NXSkills, NXQuests, dan NXTrade di Pumpkin 0.3.0.",
+                "Core dependency for NXSkills, NXQuests, NXTrade, NXAuth, and NXEssentials on Pumpkin 0.3.0.",
+                "Plugin inti yang dibutuhkan NXSkills, NXQuests, NXTrade, NXAuth, dan NXEssentials di Pumpkin 0.3.0.",
             ),
             COLOR_MUTED,
         ));
@@ -320,7 +332,7 @@ impl Plugin for NxCorePlugin {
             name: "nxcore".into(),
             version: PLUGIN_VERSION.into(),
             authors: vec![PLUGIN_AUTHOR.into()],
-            description: "Shared core dependency and suite manager for NXSkills, NXQuests, and NXTrade by JustSEMI.".into(),
+            description: "Shared core dependency and suite manager for NXSkills, NXQuests, NXTrade, NXAuth, and NXEssentials by JustSEMI.".into(),
             dependencies: Vec::new(),
             permissions: vec!["fs.read.data".into(), "fs.write.data".into()],
         }
