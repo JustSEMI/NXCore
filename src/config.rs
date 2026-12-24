@@ -57,6 +57,27 @@ fn strip_inline_comment(line: &str) -> &str {
     line
 }
 
+fn unescape_toml_string(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            match chars.next() {
+                Some('\\') => out.push('\\'),
+                Some('"') => out.push('"'),
+                Some(other) => {
+                    out.push('\\');
+                    out.push(other);
+                }
+                None => out.push('\\'),
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 #[derive(Debug, Clone)]
 pub struct CoreConfig {
     pub lang: Lang,
@@ -112,7 +133,7 @@ impl CoreConfig {
                     }
                 }
                 "prefix" => {
-                    let parsed = strip_quotes(val).replace("\\\"", "\"");
+                    let parsed = unescape_toml_string(&strip_quotes(val));
                     if !parsed.is_empty() && parsed.len() <= 24 {
                         self.prefix = parsed;
                     }
@@ -176,5 +197,11 @@ mod tests {
         assert_eq!(reparsed.lang, Lang::Id);
         assert_eq!(reparsed.prefix, "[NX Suite]");
         assert!(reparsed.join_welcome);
+
+        let mut escaped = CoreConfig::default();
+        escaped.prefix = "[A\\B\"C]".to_string();
+        let mut reparsed_esc = CoreConfig::default();
+        reparsed_esc.parse_into(&escaped.to_toml());
+        assert_eq!(reparsed_esc.prefix, "[A\\B\"C]");
     }
 }

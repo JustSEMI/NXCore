@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0 (build 4) - 2026-12-24
+- Fixed TOML string unescaping for `prefix` (handles `\\` and `\"` in a single pass) and added a roundtrip unit test.
+- Hid `/nxcore reload` from `/nxcore help` output for non-OP/non-console senders to match the rest of the NX suite.
+- Updated `Cargo.toml` description to include `NXTrade` and marked automated GitHub releases as full releases (`prerelease: false`, `make_latest: true`).
+
 ## 0.1.0 (build 3) - 2026-12-24
 - Made `/nxcore` the primary command (`["nxcore", "nx"]`) to follow standard `/pluginname help` command patterns (Pumpkin Market Guideline 4.2.1), keeping `/nx` as a short alias.
 - Added `/nxcore help` explicitly to help output and updated module entries to `/nxcore`, `/nxskills`, `/nxquests`, and `/nxtrade` (including reload dispatch).

@@ -20,7 +20,7 @@ use crate::config::{CoreConfig, Lang, load_or_create_config, tr};
 
 const PLUGIN_AUTHOR: &str = "JustSEMI";
 const PLUGIN_VERSION: &str = env!("CARGO_PKG_VERSION");
-const PLUGIN_BUILD: u32 = 3;
+const PLUGIN_BUILD: u32 = 4;
 const PERM_USE: &str = "nxcore:use";
 const PERM_ADMIN: &str = "nxcore:admin";
 
@@ -181,19 +181,27 @@ impl CommandHandler for NxHelpCmd {
                 "/nxcore help : show commands and active NX shortcuts",
                 "/nxcore modules : list installed NX plugins",
                 "/nxcore version : show NXCore version and author",
-                "/nxcore reload : reload NXCore and active NX modules (OP)",
                 "Aliases: /nx",
             ],
             Lang::Id => [
                 "/nxcore help : tampilkan perintah dan pintasan NX aktif",
                 "/nxcore modules : daftar plugin NX yang terpasang",
                 "/nxcore version : info versi dan pembuat NXCore",
-                "/nxcore reload : muat ulang config NXCore dan modul NX (OP)",
                 "Alias: /nx",
             ],
         };
         for line in lines {
             sender.send_message(rgb_text(line, COLOR_CREAM));
+        }
+        if sender.is_console() || sender.has_permission(PERM_ADMIN.to_string()).await {
+            sender.send_message(rgb_text(
+                tr(
+                    cfg.lang,
+                    "/nxcore reload : reload NXCore and active NX modules (OP)",
+                    "/nxcore reload : muat ulang config NXCore dan modul NX (OP)",
+                ),
+                COLOR_MUTED,
+            ));
         }
         let active_cmds: Vec<&str> = detect_loaded_modules(&server_ref)
             .into_iter()

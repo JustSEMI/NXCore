@@ -4,7 +4,7 @@ English | [Bahasa Indonesia](README.id.md)
 
 Core dependency for the NX plugin suite (`NXSkills`, `NXQuests`, `NXTrade`) on Pumpkin `0.3.0+`, by **JustSEMI**.
 
-- Version: `v0.1.0` (build `3`) | License: MIT | Target: `wasm32-wasip3`
+- Version: `v0.1.0` (build `4`) | License: MIT | Target: `wasm32-wasip3`
 - Permissions: `nxcore:use` (allow), `nxcore:admin` (OP level 2)
 
 ## Commands
