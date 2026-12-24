@@ -4,7 +4,7 @@ English | [Bahasa Indonesia](README.id.md)
 
 Core dependency for the NX plugin suite (`NXSkills`, `NXQuests`, `NXTrade`, `NXAuth`, `NXEssentials`) on Pumpkin `0.3.0+`, by **JustSEMI**.
 
-- Version: `v0.1.0` (build `5`) | License: MIT | Target: `wasm32-wasip3`
+- License: MIT | Target: `wasm32-wasip3`
 - Permissions: `nxcore:use` (allow), `nxcore:admin` (OP level 2)
 
 ## Commands
@@ -23,7 +23,7 @@ Generated at `plugins/data/nxcore/config.toml`. Defaults to `lang = "en"` (set `
 ## Install
 
 ```sh
-cargo build --release
+cargo build --release --target wasm32-wasip3
 ```
 
 Place `nxcore.wasm` in `<server>/plugins/` alongside `nxskills.wasm`, `nxquests.wasm`, `nxtrade.wasm`, `nxauth.wasm`, or `nxessentials.wasm`, then restart Pumpkin.

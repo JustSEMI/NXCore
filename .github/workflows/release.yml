@@ -33,20 +33,17 @@ jobs:
         id: meta
         run: |
           VERSION=$(sed -nE 's/^version = "([^"]+)".*/\1/p' Cargo.toml | head -n1 | tr -d '\r')
-          BUILD=$(sed -nE 's/.*PLUGIN_BUILD: u32 = ([0-9]+).*/\1/p' src/lib.rs | head -n1 | tr -d '\r')
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG="${GITHUB_REF_NAME}"
           else
-            TAG="v${VERSION}-build.${BUILD}"
+            TAG="v${VERSION}"
           fi
-          IS_PRE=false
           mkdir -p dist
           cp target/wasm32-wasip3/release/nxcore.wasm dist/nxcore.wasm
           (cd dist && sha256sum nxcore.wasm > nxcore.wasm.sha256)
           HASH=$(cut -d' ' -f1 dist/nxcore.wasm.sha256)
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "name=NXCore v${VERSION} (build ${BUILD})" >> "$GITHUB_OUTPUT"
-          echo "prerelease=${IS_PRE}" >> "$GITHUB_OUTPUT"
+          echo "name=NXCore v${VERSION}" >> "$GITHUB_OUTPUT"
           echo "sha256=${HASH}" >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub Release
@@ -55,8 +52,9 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: ${{ steps.meta.outputs.name }}
-          prerelease: ${{ steps.meta.outputs.prerelease }}
+          prerelease: false
           make_latest: "true"
+          generate_release_notes: true
           body: |
             Automated WASM build for Pumpkin `0.3.0+`.
 
