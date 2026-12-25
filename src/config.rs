@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -16,7 +17,7 @@ impl Lang {
     }
 
     pub fn parse(raw: &str) -> Option<Self> {
-        match strip_quotes(raw).to_ascii_lowercase().as_str() {
+        match parse_toml_string(raw).to_ascii_lowercase().as_str() {
             "en" | "english" => Some(Self::En),
             "id" | "indonesian" => Some(Self::Id),
             _ => None,
@@ -31,12 +32,12 @@ pub const fn tr<'a>(lang: Lang, en: &'a str, id: &'a str) -> &'a str {
     }
 }
 
-fn strip_quotes(raw: &str) -> String {
+fn parse_toml_string(raw: &str) -> String {
     let trimmed = raw.trim();
-    if trimmed.len() >= 2
-        && ((trimmed.starts_with('"') && trimmed.ends_with('"'))
-            || (trimmed.starts_with('\'') && trimmed.ends_with('\'')))
-    {
+    if trimmed.len() >= 2 && trimmed.starts_with('"') && trimmed.ends_with('"') {
+        unescape_toml_string(&trimmed[1..trimmed.len() - 1])
+    } else if trimmed.len() >= 2 && trimmed.starts_with('\'') && trimmed.ends_with('\'') {
+        // TOML literal strings do not interpret backslash escapes.
         trimmed[1..trimmed.len() - 1].to_string()
     } else {
         trimmed.to_string()
@@ -46,8 +47,14 @@ fn strip_quotes(raw: &str) -> String {
 fn strip_inline_comment(line: &str) -> &str {
     let mut in_double = false;
     let mut in_single = false;
+    let mut escaped = false;
     for (idx, ch) in line.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
         match ch {
+            '\\' if in_double => escaped = true,
             '"' if !in_single => in_double = !in_double,
             '\'' if !in_double => in_single = !in_single,
             '#' if !in_double && !in_single => return &line[..idx],
@@ -55,6 +62,21 @@ fn strip_inline_comment(line: &str) -> &str {
         }
     }
     line
+}
+
+fn escape_toml_string(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 fn unescape_toml_string(raw: &str) -> String {
@@ -65,6 +87,9 @@ fn unescape_toml_string(raw: &str) -> String {
             match chars.next() {
                 Some('\\') => out.push('\\'),
                 Some('"') => out.push('"'),
+                Some('n') => out.push('\n'),
+                Some('r') => out.push('\r'),
+                Some('t') => out.push('\t'),
                 Some(other) => {
                     out.push('\\');
                     out.push(other);
@@ -83,42 +108,94 @@ pub struct CoreConfig {
     pub lang: Lang,
     pub prefix: String,
     pub join_welcome: bool,
+    pub vars_enabled: bool,
+    pub vars_refresh_ticks: u64,
+    pub timezone_offset_hours: i32,
+    pub timezone_label: String,
+    pub placeholders: BTreeMap<String, String>,
 }
 
 impl Default for CoreConfig {
     fn default() -> Self {
+        let mut placeholders = BTreeMap::new();
+        placeholders.insert("server_name".to_string(), "My Server".to_string());
+        placeholders.insert("tagline".to_string(), "Survival".to_string());
+        placeholders.insert("server_ip".to_string(), "play.example.com".to_string());
         Self {
             lang: Lang::En,
             prefix: "[NX]".to_string(),
             join_welcome: false,
+            vars_enabled: true,
+            vars_refresh_ticks: 20,
+            timezone_offset_hours: 0,
+            timezone_label: "UTC".to_string(),
+            placeholders,
         }
     }
 }
 
+const CONFIG_HEADER: &str = r#"#  _   ___  ______
+# | \ | \ \/ / ___|___  _ __ ___
+# |  \| |\  / |   / _ \| '__/ _ \
+# | |\  |/  \ |__| (_) | | |  __/
+# |_| \_/_/\_\____\___/|_|  \___|
+#
+# Shared base plugin and dynamic variable engine for the NX suite on Pumpkin 0.3.0+
+# Author: JustSEMI
+# Reload: /nx reload
+"#;
+
 impl CoreConfig {
     pub fn to_toml(&self) -> String {
-        let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+        let mut custom_lines = String::new();
+        for (k, v) in &self.placeholders {
+            custom_lines.push_str(&format!("{k} = \"{}\"\n", escape_toml_string(v)));
+        }
         format!(
-            "# NXCore configuration by JustSEMI\n\
-             # Run /nx reload after editing this file.\n\
-             \n\
+            "{CONFIG_HEADER}\n\
              [general]\n\
-             # Language: \"en\" (English, default) or \"id\" (Indonesian)\n\
+             # Output language for /nx commands: \"en\" or \"id\" (default: \"en\")\n\
              lang = \"{}\"\n\
-             # Suite prefix shown in /nx messages\n\
+             # Prefix shown before /nx messages (supports &, &#RRGGBB, <gradient:#A:#B>, <rainbow>)\n\
              prefix = \"{}\"\n\
-             # Show a one-line welcome listing active NX modules when players join\n\
-             join_welcome = {}\n",
+             # Send a one-line list of active NX modules when a player joins (default: false)\n\
+             join_welcome = {}\n\n\
+             [vars]\n\
+             # Enable the built-in variable engine and /nx vars commands (default: true)\n\
+             enabled = {}\n\
+             # Refresh interval for built-in %server_*% and %player_*% values in ticks (10..200)\n\
+             refresh_ticks = {}\n\
+             # UTC offset in hours for %server_time% (-12..14)\n\
+             timezone_offset_hours = {}\n\
+             # Label appended to %server_time% (for example \"UTC\" or \"WIB\"; leave empty to omit)\n\
+             timezone_label = \"{}\"\n\n\
+             [custom_vars]\n\
+             # Custom static variables exposed as %nx_<key>% across connected modules\n\
+             {custom_lines}",
             self.lang.as_str(),
-            esc(&self.prefix),
+            escape_toml_string(&self.prefix),
             self.join_welcome,
+            self.vars_enabled,
+            self.vars_refresh_ticks,
+            self.timezone_offset_hours,
+            escape_toml_string(&self.timezone_label),
         )
     }
 
     pub fn parse_into(&mut self, text: &str) {
+        let mut section = String::new();
+        let mut seen_custom = false;
+        let mut parsed_custom = BTreeMap::new();
         for raw_line in text.lines() {
             let line = strip_inline_comment(raw_line).trim();
-            if line.is_empty() || (line.starts_with('[') && line.ends_with(']')) {
+            if line.is_empty() {
+                continue;
+            }
+            if line.starts_with('[') && line.ends_with(']') {
+                section = line[1..line.len() - 1].trim().to_ascii_lowercase();
+                if section == "custom_vars" {
+                    seen_custom = true;
+                }
                 continue;
             }
             let Some((key, raw_val)) = line.split_once('=') else {
@@ -126,25 +203,62 @@ impl CoreConfig {
             };
             let key = key.trim();
             let val = raw_val.trim();
-            match key {
-                "lang" => {
+            if section == "custom_vars" {
+                let norm = key.to_ascii_lowercase();
+                if !norm.is_empty()
+                    && norm.len() <= 32
+                    && norm
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                    && parsed_custom.len() < 64
+                {
+                    parsed_custom.insert(norm, parse_toml_string(val));
+                }
+                continue;
+            }
+            match (section.as_str(), key) {
+                ("general" | "", "lang") => {
                     if let Some(lang) = Lang::parse(val) {
                         self.lang = lang;
                     }
                 }
-                "prefix" => {
-                    let parsed = unescape_toml_string(&strip_quotes(val));
-                    if !parsed.is_empty() && parsed.len() <= 24 {
+                ("general" | "", "prefix") => {
+                    let parsed = parse_toml_string(val);
+                    if !parsed.is_empty() && parsed.len() <= 128 {
                         self.prefix = parsed;
                     }
                 }
-                "join_welcome" => {
+                ("general" | "", "join_welcome") => {
                     if let Ok(v) = val.parse::<bool>() {
                         self.join_welcome = v;
                     }
                 }
+                ("vars", "enabled") => {
+                    if let Ok(v) = val.parse::<bool>() {
+                        self.vars_enabled = v;
+                    }
+                }
+                ("vars", "refresh_ticks") => {
+                    if let Ok(v) = val.parse::<u64>() {
+                        self.vars_refresh_ticks = v.clamp(10, 200);
+                    }
+                }
+                ("vars", "timezone_offset_hours") => {
+                    if let Ok(v) = val.parse::<i32>() {
+                        self.timezone_offset_hours = v.clamp(-12, 14);
+                    }
+                }
+                ("vars", "timezone_label") => {
+                    let parsed = parse_toml_string(val);
+                    if parsed.len() <= 16 {
+                        self.timezone_label = parsed;
+                    }
+                }
                 _ => {}
             }
+        }
+        if seen_custom {
+            self.placeholders = parsed_custom;
         }
     }
 }
@@ -182,26 +296,75 @@ mod tests {
         let mut cfg = CoreConfig::default();
         assert_eq!(cfg.lang, Lang::En);
         assert_eq!(cfg.prefix, "[NX]");
+        assert!(cfg.vars_enabled);
         cfg.parse_into(
             "[general]\n\
              lang = \"id\"\n\
              prefix = \"[NX Suite]\"\n\
-             join_welcome = true\n",
+             join_welcome = true\n\
+             [vars]\n\
+             enabled = true\n\
+             refresh_ticks = 5\n\
+             timezone_offset_hours = 7\n\
+             timezone_label = \"WIB\"\n\
+             [custom_vars]\n\
+             server_name = \"Demo SMP\"\n\
+             discord = \"discord.gg/demo\"\n",
         );
         assert_eq!(cfg.lang, Lang::Id);
         assert_eq!(cfg.prefix, "[NX Suite]");
         assert!(cfg.join_welcome);
+        assert_eq!(cfg.vars_refresh_ticks, 10);
+        assert_eq!(cfg.timezone_offset_hours, 7);
+        assert_eq!(cfg.timezone_label, "WIB");
+        assert_eq!(cfg.placeholders.get("server_name").map(String::as_str), Some("Demo SMP"));
+        assert_eq!(cfg.placeholders.get("discord").map(String::as_str), Some("discord.gg/demo"));
 
         let mut reparsed = CoreConfig::default();
         reparsed.parse_into(&cfg.to_toml());
         assert_eq!(reparsed.lang, Lang::Id);
         assert_eq!(reparsed.prefix, "[NX Suite]");
         assert!(reparsed.join_welcome);
+        assert_eq!(reparsed.vars_refresh_ticks, 10);
+        assert_eq!(reparsed.timezone_offset_hours, 7);
+        assert_eq!(reparsed.timezone_label, "WIB");
+        assert_eq!(reparsed.placeholders.get("discord").map(String::as_str), Some("discord.gg/demo"));
 
         let mut escaped = CoreConfig::default();
-        escaped.prefix = "[A\\B\"C]".to_string();
+        escaped.prefix = "[A\\B\"C\tD\nE\rF]".to_string();
         let mut reparsed_esc = CoreConfig::default();
         reparsed_esc.parse_into(&escaped.to_toml());
-        assert_eq!(reparsed_esc.prefix, "[A\\B\"C]");
+        assert_eq!(reparsed_esc.prefix, "[A\\B\"C\tD\nE\rF]");
+    }
+
+    #[test]
+    fn strip_comments_and_literal_strings() {
+        assert_eq!(
+            strip_inline_comment(r##"prefix = "a \"# not comment\"" # real comment"##).trim(),
+            r##"prefix = "a \"# not comment\"""##
+        );
+        assert_eq!(
+            strip_inline_comment(r#"prefix = "end\\" # real comment"#).trim(),
+            r#"prefix = "end\\""#
+        );
+        assert_eq!(
+            strip_inline_comment(r#"path = 'C:\dir\#keep' # real comment"#).trim(),
+            r#"path = 'C:\dir\#keep'"#
+        );
+        assert_eq!(parse_toml_string(r#"'C:\a\n\t\"b'"#), r#"C:\a\n\t\"b"#);
+        assert_eq!(parse_toml_string(r#""line1\nline2\t\r\"\\""#), "line1\nline2\t\r\"\\");
+
+        let mut cfg = CoreConfig::default();
+        cfg.parse_into(
+            "[general]\n\
+             prefix = \"[A \\\"#1\\\"]\" # trailing\n\
+             [custom_vars]\n\
+             win_path = 'C:\\new\\test'\n",
+        );
+        assert_eq!(cfg.prefix, "[A \"#1\"]");
+        assert_eq!(
+            cfg.placeholders.get("win_path").map(String::as_str),
+            Some(r"C:\new\test")
+        );
     }
 }

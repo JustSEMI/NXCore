@@ -1,6 +1,6 @@
 [package]
 name = "nxcore"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 authors = ["JustSEMI"]
 description = "Core runtime companion required by the NX plugin suite (NXSkills, NXQuests, NXTrade, NXAuth, NXEssentials) for Pumpkin."
@@ -17,5 +17,7 @@ tracing = "0.1"
 
 [profile.release]
 lto = true
+codegen-units = 1
 opt-level = "s"
+panic = "abort"
 strip = "symbols"
