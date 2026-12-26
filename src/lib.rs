@@ -33,8 +33,20 @@ use crate::vars::{
 
 const PLUGIN_AUTHOR: &str = "JustSEMI";
 const PLUGIN_VERSION: &str = env!("CARGO_PKG_VERSION");
-const PERM_USE: &str = "nxcore:use";
-const PERM_ADMIN: &str = "nxcore:admin";
+const PERM_ROOT: &str = "nxcore:command";
+const PERM_HELP: &str = "nxcore:command.help";
+const PERM_MODULES: &str = "nxcore:command.modules";
+const PERM_VARS: &str = "nxcore:command.vars";
+const PERM_VARS_PARSEFOR: &str = "nxcore:command.vars.parsefor";
+const PERM_RELOAD: &str = "nxcore:command.reload";
+
+async fn require_perm(sender: &CommandSender, node: &str) -> std::result::Result<(), CommandError> {
+    if sender.is_console() || sender.has_permission(node.to_string()).await {
+        Ok(())
+    } else {
+        Err(CommandError::PermissionDenied)
+    }
+}
 
 const SERVER_KEYS: [&str; 14] = [
     "online",
@@ -90,43 +102,43 @@ struct NxModuleSpec {
 const KNOWN_MODULES: [NxModuleSpec; 7] = [
     NxModuleSpec {
         name: "NXCore",
-        perm_node: PERM_USE,
+        perm_node: "nxcore:",
         command: "/nxcore",
         reload_cmd: None,
     },
     NxModuleSpec {
         name: "NXSkills",
-        perm_node: "nxskills:use",
+        perm_node: "nxskills:",
         command: "/nxskills",
         reload_cmd: Some("nxskills reload"),
     },
     NxModuleSpec {
         name: "NXQuests",
-        perm_node: "nxquests:use",
+        perm_node: "nxquests:",
         command: "/nxquests",
         reload_cmd: Some("nxquests reload"),
     },
     NxModuleSpec {
         name: "NXTrade",
-        perm_node: "nxtrade:use",
+        perm_node: "nxtrade:",
         command: "/nxtrade",
         reload_cmd: Some("nxtrade reload"),
     },
     NxModuleSpec {
         name: "NXAuth",
-        perm_node: "nxauth:use",
+        perm_node: "nxauth:",
         command: "/nxauth",
         reload_cmd: Some("nxauth reload"),
     },
     NxModuleSpec {
         name: "NXEssentials",
-        perm_node: "nxessentials:help",
+        perm_node: "nxessentials:",
         command: "/nxessentials",
         reload_cmd: Some("nxessentials reload"),
     },
     NxModuleSpec {
         name: "NXTab",
-        perm_node: "nxtab:use",
+        perm_node: "nxtab:",
         command: "/nxtab",
         reload_cmd: Some("nxtab reload"),
     },
@@ -511,7 +523,11 @@ fn detect_loaded_modules(server_ref: &Server) -> Vec<(&'static NxModuleSpec, boo
         .collect();
     KNOWN_MODULES
         .iter()
-        .map(|spec| (spec, spec.perm_node == PERM_USE || nodes.contains(spec.perm_node)))
+        .map(|spec| {
+            let loaded = spec.perm_node == "nxcore:"
+                || nodes.iter().any(|n| n.starts_with(spec.perm_node));
+            (spec, loaded)
+        })
         .collect()
 }
 
@@ -543,6 +559,7 @@ impl CommandHandler for NxVersionCmd {
         _server: Server,
         _args: ConsumedArgs,
     ) -> std::result::Result<i32, CommandError> {
+        require_perm(&sender, PERM_HELP).await?;
         let cfg = current_config();
         sender.send_message(prefixed(
             &cfg.prefix,
@@ -570,6 +587,7 @@ impl CommandHandler for NxModulesCmd {
         server_ref: Server,
         _args: ConsumedArgs,
     ) -> std::result::Result<i32, CommandError> {
+        require_perm(&sender, PERM_MODULES).await?;
         let cfg = current_config();
         let modules = detect_loaded_modules(&server_ref);
         sender.send_message(nx_divider());
@@ -603,6 +621,7 @@ impl CommandHandler for NxHelpCmd {
         server_ref: Server,
         _args: ConsumedArgs,
     ) -> std::result::Result<i32, CommandError> {
+        require_perm(&sender, PERM_HELP).await?;
         let cfg = current_config();
         sender.send_message(nx_divider());
         sender.send_message(nx_header(
@@ -629,7 +648,7 @@ impl CommandHandler for NxHelpCmd {
                     .add_child(rgb_text(desc, COLOR_CREAM)),
             );
         }
-        if sender.is_console() || sender.has_permission(PERM_ADMIN.to_string()).await {
+        if sender.is_console() || sender.has_permission(PERM_RELOAD.to_string()).await {
             sender.send_message(
                 rgb_text("  /nxcore reload ", COLOR_MUTED).add_child(rgb_text(
                     tr(
@@ -670,7 +689,7 @@ impl CommandHandler for NxReloadCmd {
         server_ref: Server,
         _args: ConsumedArgs,
     ) -> std::result::Result<i32, CommandError> {
-        if !sender.is_console() && !sender.has_permission(PERM_ADMIN.to_string()).await {
+        if !sender.is_console() && !sender.has_permission(PERM_RELOAD.to_string()).await {
             return Err(CommandError::PermissionDenied);
         }
         let prev_lang = current_config().lang;
@@ -742,6 +761,7 @@ impl CommandHandler for VarsListCmd {
         _server: Server,
         _args: ConsumedArgs,
     ) -> std::result::Result<i32, CommandError> {
+        require_perm(&sender, PERM_VARS).await?;
         let cfg = current_config();
         if !cfg.vars_enabled {
             return Err(CommandError::CommandFailed(rgb_text(
@@ -788,6 +808,7 @@ impl CommandHandler for VarsInfoCmd {
         _server: Server,
         args: ConsumedArgs,
     ) -> std::result::Result<i32, CommandError> {
+        require_perm(&sender, PERM_VARS).await?;
         let cfg = current_config();
         if !cfg.vars_enabled {
             return Err(CommandError::CommandFailed(rgb_text(
@@ -857,6 +878,7 @@ impl CommandHandler for VarsParseCmd {
         server_ref: Server,
         args: ConsumedArgs,
     ) -> std::result::Result<i32, CommandError> {
+        require_perm(&sender, PERM_VARS).await?;
         let cfg = current_config();
         if !cfg.vars_enabled {
             return Err(CommandError::CommandFailed(rgb_text(
@@ -913,7 +935,7 @@ impl CommandHandler for VarsParseForCmd {
         server_ref: Server,
         args: ConsumedArgs,
     ) -> std::result::Result<i32, CommandError> {
-        if !sender.is_console() && !sender.has_permission(PERM_ADMIN.to_string()).await {
+        if !sender.is_console() && !sender.has_permission(PERM_VARS_PARSEFOR.to_string()).await {
             return Err(CommandError::PermissionDenied);
         }
         let cfg = current_config();
@@ -1131,18 +1153,21 @@ impl Plugin for NxCorePlugin {
             start_vars_task(cfg.vars_refresh_ticks);
         }
 
-        context.register_permission(&Permission {
-            node: PERM_USE.to_string(),
-            description: "View NXCore status, module list, and variables".to_string(),
-            default: PermissionDefault::Allow,
-            children: Vec::new(),
-        })?;
-        context.register_permission(&Permission {
-            node: PERM_ADMIN.to_string(),
-            description: "Reload NXCore and connected NX modules".to_string(),
-            default: PermissionDefault::Op(PermissionLevel::Two),
-            children: Vec::new(),
-        })?;
+        for (node, description, default) in [
+            (PERM_ROOT, "Access /nxcore root command", PermissionDefault::Allow),
+            (PERM_HELP, "Use /nxcore help and /nxcore version", PermissionDefault::Allow),
+            (PERM_MODULES, "Use /nxcore modules", PermissionDefault::Allow),
+            (PERM_VARS, "Use /nxcore vars list, info, and parse", PermissionDefault::Allow),
+            (PERM_VARS_PARSEFOR, "Use /nxcore vars parsefor", PermissionDefault::Op(PermissionLevel::Two)),
+            (PERM_RELOAD, "Use /nxcore reload", PermissionDefault::Op(PermissionLevel::Two)),
+        ] {
+            context.register_permission(&Permission {
+                node: node.to_string(),
+                description: description.to_string(),
+                default,
+                children: Vec::new(),
+            })?;
+        }
 
         let names = vec!["nxcore".to_string(), "nx".to_string()];
         let cmd = Command::new(&names, "NXCore suite hub, module manager, and variable engine")
@@ -1154,7 +1179,7 @@ impl Plugin for NxCorePlugin {
             .then(CommandNode::literal("reload").execute(NxReloadCmd))
             .then(build_vars_node())
             .execute(NxHelpCmd);
-        context.register_command(cmd, PERM_USE.to_string()).await;
+        context.register_command(cmd, PERM_ROOT.to_string()).await;
 
         context.register_event_handler::<PlayerJoinEvent, _>(
             JoinHandler,

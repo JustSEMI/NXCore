@@ -5,7 +5,7 @@
 Plugin inti (dependency wajib) untuk suite plugin NX (`NXSkills`, `NXQuests`, `NXTrade`, `NXAuth`, `NXEssentials`) di Pumpkin `0.3.0+`, dibuat oleh **JustSEMI**.
 
 - Lisensi: MIT | Target: `wasm32-wasip3`
-- Izin: `nxcore:use` (default allow), `nxcore:admin` (OP level 2)
+- Izin: `nxcore:command` (default allow), `nxcore:command.help` (allow), `nxcore:command.modules` (allow), `nxcore:command.vars` (allow), `nxcore:command.vars.parsefor` (OP level 2), `nxcore:command.reload` (OP level 2)
 
 ## Perintah
 

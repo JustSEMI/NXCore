@@ -5,7 +5,7 @@ English | [Bahasa Indonesia](README.id.md)
 Core dependency for the NX plugin suite (`NXSkills`, `NXQuests`, `NXTrade`, `NXAuth`, `NXEssentials`) on Pumpkin `0.3.0+`, by **JustSEMI**.
 
 - License: MIT | Target: `wasm32-wasip3`
-- Permissions: `nxcore:use` (allow), `nxcore:admin` (OP level 2)
+- Permissions: `nxcore:command` (allow), `nxcore:command.help` (allow), `nxcore:command.modules` (allow), `nxcore:command.vars` (allow), `nxcore:command.vars.parsefor` (OP level 2), `nxcore:command.reload` (OP level 2)
 
 ## Commands
 
