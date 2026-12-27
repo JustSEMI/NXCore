@@ -1,9 +1,9 @@
 [package]
 name = "nxcore"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2024"
 authors = ["JustSEMI"]
-description = "Core runtime companion required by the NX plugin suite (NXSkills, NXQuests, NXTrade, NXAuth, NXEssentials) for Pumpkin."
+description = "Core runtime dependency and dynamic variable engine for the NX plugin suite on Pumpkin."
 license = "MIT"
 keywords = ["pumpkin", "minecraft", "plugin", "core", "nx"]
 categories = ["games"]

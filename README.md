@@ -2,7 +2,7 @@
 
 English | [Bahasa Indonesia](README.id.md)
 
-Core dependency for the NX plugin suite (`NXSkills`, `NXQuests`, `NXTrade`, `NXAuth`, `NXEssentials`) on Pumpkin `0.3.0+`, by **JustSEMI**.
+Core dependency for the NX plugin suite on Pumpkin `0.3.1+`, by **JustSEMI**.
 
 - License: MIT | Target: `wasm32-wasip3`
 - Permissions: `nxcore:command` (allow), `nxcore:command.help` (allow), `nxcore:command.modules` (allow), `nxcore:command.vars` (allow), `nxcore:command.vars.parsefor` (OP level 2), `nxcore:command.reload` (OP level 2)
@@ -26,7 +26,7 @@ Generated at `plugins/data/nxcore/config.toml`. Defaults to `lang = "en"` (set `
 cargo build --release --target wasm32-wasip3
 ```
 
-Place `nxcore.wasm` in `<server>/plugins/` alongside `nxskills.wasm`, `nxquests.wasm`, `nxtrade.wasm`, `nxauth.wasm`, or `nxessentials.wasm`, then restart Pumpkin.
+Place `nxcore.wasm` in `<server>/plugins/` alongside any NX suite plugins, then restart Pumpkin.
 
 ## Contributing
 

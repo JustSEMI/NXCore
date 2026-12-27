@@ -92,57 +92,30 @@ const COLOR_MUTED: RgbColor = RgbColor { r: 0x9C, g: 0x94, b: 0xA8 };
 const COLOR_WARN: RgbColor = RgbColor { r: 0xF2, g: 0x7D, b: 0x8F };
 const COLOR_DIVIDER: RgbColor = RgbColor { r: 0x5A, g: 0x4F, b: 0x6B };
 
-struct NxModuleSpec {
-    name: &'static str,
-    perm_node: &'static str,
-    command: &'static str,
-    reload_cmd: Option<&'static str>,
+struct LoadedNxModule {
+    name: String,
+    command: String,
+    reload_cmd: Option<String>,
 }
 
-const KNOWN_MODULES: [NxModuleSpec; 7] = [
-    NxModuleSpec {
-        name: "NXCore",
-        perm_node: "nxcore:",
-        command: "/nxcore",
-        reload_cmd: None,
-    },
-    NxModuleSpec {
-        name: "NXSkills",
-        perm_node: "nxskills:",
-        command: "/nxskills",
-        reload_cmd: Some("nxskills reload"),
-    },
-    NxModuleSpec {
-        name: "NXQuests",
-        perm_node: "nxquests:",
-        command: "/nxquests",
-        reload_cmd: Some("nxquests reload"),
-    },
-    NxModuleSpec {
-        name: "NXTrade",
-        perm_node: "nxtrade:",
-        command: "/nxtrade",
-        reload_cmd: Some("nxtrade reload"),
-    },
-    NxModuleSpec {
-        name: "NXAuth",
-        perm_node: "nxauth:",
-        command: "/nxauth",
-        reload_cmd: Some("nxauth reload"),
-    },
-    NxModuleSpec {
-        name: "NXEssentials",
-        perm_node: "nxessentials:",
-        command: "/nxessentials",
-        reload_cmd: Some("nxessentials reload"),
-    },
-    NxModuleSpec {
-        name: "NXTab",
-        perm_node: "nxtab:",
-        command: "/nxtab",
-        reload_cmd: Some("nxtab reload"),
-    },
-];
+fn format_nx_module_name(ns: &str) -> String {
+    let suffix = ns.strip_prefix("nx").unwrap_or(ns);
+    let mut out = String::from("NX");
+    let mut cap_next = true;
+    for ch in suffix.chars() {
+        if ch == '_' || ch == '-' {
+            cap_next = true;
+            continue;
+        }
+        if cap_next {
+            out.push(ch.to_ascii_uppercase());
+            cap_next = false;
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
 
 static CONFIG: LazyLock<Mutex<Arc<CoreConfig>>> =
     LazyLock::new(|| Mutex::new(Arc::new(CoreConfig::default())));
@@ -515,20 +488,52 @@ fn styled_component(raw: &str, default_color: RgbColor) -> TextComponent {
     root
 }
 
-fn detect_loaded_modules(server_ref: &Server) -> Vec<(&'static NxModuleSpec, bool)> {
+fn detect_loaded_modules(server_ref: &Server) -> Vec<LoadedNxModule> {
     let nodes: HashSet<String> = server_ref
         .get_all_permissions()
         .into_iter()
         .map(|p| p.node)
         .collect();
-    KNOWN_MODULES
-        .iter()
-        .map(|spec| {
-            let loaded = spec.perm_node == "nxcore:"
-                || nodes.iter().any(|n| n.starts_with(spec.perm_node));
-            (spec, loaded)
-        })
-        .collect()
+    let mut namespaces: HashSet<String> = HashSet::new();
+    for node in &nodes {
+        let Some((ns, rest)) = node.split_once(':') else {
+            continue;
+        };
+        if ns == "nxcore" {
+            continue;
+        }
+        if ns.starts_with("nx")
+            && ns.len() > 2
+            && ns
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            && (rest == "command" || rest.starts_with("command."))
+        {
+            namespaces.insert(ns.to_string());
+        }
+    }
+    let mut sorted_ns: Vec<String> = namespaces.into_iter().collect();
+    sorted_ns.sort();
+
+    let mut modules = Vec::with_capacity(1 + sorted_ns.len());
+    modules.push(LoadedNxModule {
+        name: "NXCore".to_string(),
+        command: "/nxcore".to_string(),
+        reload_cmd: None,
+    });
+    for ns in sorted_ns {
+        let reload_cmd = if nodes.contains(&format!("{ns}:command.reload")) {
+            Some(format!("{ns} reload"))
+        } else {
+            None
+        };
+        modules.push(LoadedNxModule {
+            name: format_nx_module_name(&ns),
+            command: format!("/{ns}"),
+            reload_cmd,
+        });
+    }
+    modules
 }
 
 fn nx_divider() -> TextComponent {
@@ -569,8 +574,8 @@ impl CommandHandler for NxVersionCmd {
         sender.send_message(rgb_text(
             tr(
                 cfg.lang,
-                "Core dependency for NXSkills, NXQuests, NXTrade, NXAuth, NXEssentials, and NXTab on Pumpkin 0.3.0.",
-                "Plugin inti yang dibutuhkan NXSkills, NXQuests, NXTrade, NXAuth, NXEssentials, dan NXTab di Pumpkin 0.3.0.",
+                "Core runtime dependency and dynamic variable engine for the NX plugin suite.",
+                "Plugin inti dan engine variabel dinamis untuk suite plugin NX.",
             ),
             COLOR_MUTED,
         ));
@@ -595,16 +600,11 @@ impl CommandHandler for NxModulesCmd {
             &cfg.prefix,
             tr(cfg.lang, "NX Suite Modules", "Modul NX Suite"),
         ));
-        for (spec, loaded) in modules {
-            let status = if loaded {
-                tr(cfg.lang, "Loaded", "Aktif")
-            } else {
-                tr(cfg.lang, "Not installed", "Belum terpasang")
-            };
-            let color = if loaded { COLOR_DONE } else { COLOR_MUTED };
-            let line = rgb_text(&format!("  {} ", spec.name), COLOR_CREAM)
-                .add_child(rgb_text(&format!("[{status}] "), color))
-                .add_child(rgb_text(spec.command, COLOR_MUTED));
+        for module in modules {
+            let status = tr(cfg.lang, "Loaded", "Aktif");
+            let line = rgb_text(&format!("  {} ", module.name), COLOR_CREAM)
+                .add_child(rgb_text(&format!("[{status}] "), COLOR_DONE))
+                .add_child(rgb_text(&module.command, COLOR_MUTED));
             sender.send_message(line);
         }
         sender.send_message(nx_divider());
@@ -660,10 +660,10 @@ impl CommandHandler for NxHelpCmd {
                 )),
             );
         }
-        let active_cmds: Vec<&str> = detect_loaded_modules(&server_ref)
+        let active_cmds: Vec<String> = detect_loaded_modules(&server_ref)
             .into_iter()
-            .filter(|(s, ok)| *ok && s.name != "NXCore")
-            .map(|(s, _)| s.command)
+            .filter(|m| m.name != "NXCore")
+            .map(|m| m.command)
             .collect();
         if !active_cmds.is_empty() {
             sender.send_message(rgb_text(
@@ -728,15 +728,13 @@ impl CommandHandler for NxReloadCmd {
             }
         }
 
-        let mut reloaded = vec!["NXCore"];
-        for (spec, loaded) in detect_loaded_modules(&server_ref) {
-            if loaded
-                && let Some(cmd) = spec.reload_cmd
-            {
+        let mut reloaded = vec!["NXCore".to_string()];
+        for module in detect_loaded_modules(&server_ref) {
+            if let Some(cmd) = module.reload_cmd {
                 server_ref
-                    .execute_command(cmd.to_string(), server::CommandSender::Console)
+                    .execute_command(cmd, server::CommandSender::Console)
                     .await;
-                reloaded.push(spec.name);
+                reloaded.push(module.name);
             }
         }
         sender.send_message(prefixed(
@@ -1050,10 +1048,9 @@ impl EventHandler<PlayerJoinEvent> for JoinHandler {
         if !cfg.join_welcome {
             return;
         }
-        let active: Vec<&str> = detect_loaded_modules(&server_ref)
+        let active: Vec<String> = detect_loaded_modules(&server_ref)
             .into_iter()
-            .filter(|(_, ok)| *ok)
-            .map(|(s, _)| s.command)
+            .map(|m| m.command)
             .collect();
         ev.player.send_system_message(
             prefixed(

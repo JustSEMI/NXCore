@@ -2,7 +2,7 @@
 
 [English](README.md) | Bahasa Indonesia
 
-Plugin inti (dependency wajib) untuk suite plugin NX (`NXSkills`, `NXQuests`, `NXTrade`, `NXAuth`, `NXEssentials`) di Pumpkin `0.3.0+`, dibuat oleh **JustSEMI**.
+Plugin inti (dependency wajib) untuk suite plugin NX di Pumpkin `0.3.1+`, dibuat oleh **JustSEMI**.
 
 - Lisensi: MIT | Target: `wasm32-wasip3`
 - Izin: `nxcore:command` (default allow), `nxcore:command.help` (allow), `nxcore:command.modules` (allow), `nxcore:command.vars` (allow), `nxcore:command.vars.parsefor` (OP level 2), `nxcore:command.reload` (OP level 2)
@@ -26,7 +26,7 @@ Dibuat otomatis di `plugins/data/nxcore/config.toml`. Bahasa default adalah `lan
 cargo build --release --target wasm32-wasip3
 ```
 
-Taruh `nxcore.wasm` di folder `<server>/plugins/` bersama `nxskills.wasm`, `nxquests.wasm`, `nxtrade.wasm`, `nxauth.wasm`, atau `nxessentials.wasm`, lalu restart Pumpkin.
+Taruh `nxcore.wasm` di folder `<server>/plugins/` bersama plugin suite NX lainnya, lalu restart Pumpkin.
 
 ## Kontribusi
 
