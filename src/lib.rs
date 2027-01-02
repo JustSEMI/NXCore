@@ -1,4 +1,5 @@
 mod config;
+mod gui;
 mod richtext;
 mod vars;
 
@@ -27,6 +28,7 @@ use pumpkin_plugin_api::{
 use tracing::{info, warn};
 
 use crate::config::{CoreConfig, Lang, load_or_create_config, tr};
+use crate::gui::GuiSessionRegistry;
 use crate::vars::{
     MAX_IPC_MESSAGE_LEN, MAX_PLAYER_KEYS_PER_NS, MAX_TEMPLATE_LEN, VarRegistry, is_valid_uuid_hex,
 };
@@ -121,6 +123,8 @@ static CONFIG: LazyLock<Mutex<Arc<CoreConfig>>> =
     LazyLock::new(|| Mutex::new(Arc::new(CoreConfig::default())));
 static DATA_DIR: LazyLock<Mutex<Option<PathBuf>>> = LazyLock::new(|| Mutex::new(None));
 static VARS: LazyLock<Mutex<VarRegistry>> = LazyLock::new(|| Mutex::new(VarRegistry::new()));
+static GUI_SESSIONS: LazyLock<Mutex<GuiSessionRegistry>> =
+    LazyLock::new(|| Mutex::new(GuiSessionRegistry::new()));
 static VARS_TASK_ID: LazyLock<Mutex<Option<u32>>> = LazyLock::new(|| Mutex::new(None));
 static LAST_PARSE_REFRESH_MS: AtomicU64 = AtomicU64::new(0);
 const PARSE_REFRESH_COOLDOWN_MS: u64 = 1000;
@@ -1076,6 +1080,9 @@ impl EventHandler<PlayerLeaveEvent> for LeaveHandler {
         if let Ok(mut reg) = VARS.lock() {
             reg.clear_player_all(&uid);
         }
+        if let Ok(mut gs) = GUI_SESSIONS.lock() {
+            gs.clear_player(&uid);
+        }
     }
 }
 
@@ -1210,9 +1217,6 @@ impl Plugin for NxCorePlugin {
         message: Vec<u8>,
     ) -> std::result::Result<Vec<u8>, String> {
         let cfg = current_config();
-        if !cfg.vars_enabled {
-            return Err("vars disabled".to_string());
-        }
         if message.len() > MAX_IPC_MESSAGE_LEN {
             return Err("ipc message too long".to_string());
         }
@@ -1221,6 +1225,102 @@ impl Plugin for NxCorePlugin {
         let Some(op) = parts.next() else {
             return Err("empty ipc message".to_string());
         };
+        if op.starts_with("nxbar:") {
+            let now_ms = now_unix_ms();
+            let mut gs = GUI_SESSIONS
+                .lock()
+                .map_err(|_| "gui registry poisoned".to_string())?;
+            return match op {
+                "nxbar:hold" => {
+                    let uid = parts.next().ok_or_else(|| "missing uuid".to_string())?;
+                    let dur_ms = parts
+                        .next()
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .unwrap_or(2500);
+                    gs.hold_actionbar(uid, dur_ms, now_ms)?;
+                    Ok(b"ok".to_vec())
+                }
+                "nxbar:release" => {
+                    let uid = parts.next().ok_or_else(|| "missing uuid".to_string())?;
+                    let removed = gs.release_actionbar(uid);
+                    Ok(format!("ok\t{}", u8::from(removed)).into_bytes())
+                }
+                "nxbar:check" => {
+                    let uid = parts.next().ok_or_else(|| "missing uuid".to_string())?;
+                    let rem = gs.actionbar_remaining_ms(uid, now_ms);
+                    if rem > 0 {
+                        Ok(format!("hold\t{rem}").into_bytes())
+                    } else {
+                        Ok(b"ok".to_vec())
+                    }
+                }
+                _ => Err("unknown nxbar command".to_string()),
+            };
+        }
+        if op.starts_with("nxgui:") {
+            let now_ms = now_unix_ms();
+            let mut gs = GUI_SESSIONS
+                .lock()
+                .map_err(|_| "gui registry poisoned".to_string())?;
+            return match op {
+                "nxgui:open" => {
+                    let uid = parts.next().ok_or_else(|| "missing uuid".to_string())?;
+                    let screen = parts.next().unwrap_or("Generic9x6");
+                    let session_gen = gs.open(&sender, uid, screen, now_ms)?;
+                    let preserve = u8::from(cfg.gui_preserve_cursor);
+                    Ok(format!("ok\t{session_gen}\t{preserve}\t{}", cfg.gui_open_guard_ticks).into_bytes())
+                }
+                "nxgui:click" => {
+                    let uid = parts.next().ok_or_else(|| "missing uuid".to_string())?;
+                    let session_gen = parts
+                        .next()
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .ok_or_else(|| "invalid session gen".to_string())?;
+                    let decision = gs.click(
+                        &sender,
+                        uid,
+                        session_gen,
+                        now_ms,
+                        cfg.gui_preserve_cursor,
+                        cfg.gui_click_cooldown_ms,
+                    );
+                    Ok(decision.as_reply().as_bytes().to_vec())
+                }
+                "nxgui:close" => {
+                    let uid = parts.next().ok_or_else(|| "missing uuid".to_string())?;
+                    let session_gen = parts
+                        .next()
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .ok_or_else(|| "invalid session gen".to_string())?;
+                    let force = parts.next().is_some_and(|s| s == "1" || s == "force");
+                    let removed = gs.close(
+                        &sender,
+                        uid,
+                        session_gen,
+                        force,
+                        now_ms,
+                        cfg.gui_open_guard_ticks,
+                    );
+                    Ok(format!("ok\t{}", u8::from(removed)).into_bytes())
+                }
+                "nxgui:status" => {
+                    let uid = parts.next().ok_or_else(|| "missing uuid".to_string())?;
+                    if let Some(sess) = gs.status(uid) {
+                        Ok(format!(
+                            "ok\t{}\t{}\t{}",
+                            sess.plugin, sess.screen, sess.session_gen
+                        )
+                        .into_bytes())
+                    } else {
+                        Ok(b"none".to_vec())
+                    }
+                }
+                _ => Err("unknown nxgui command".to_string()),
+            };
+        }
+        if !cfg.vars_enabled {
+            return Err("vars disabled".to_string());
+        }
         match op {
             "nxvar:register" => {
                 let ns = parts.next().ok_or_else(|| "missing namespace".to_string())?;

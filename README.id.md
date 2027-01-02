@@ -14,11 +14,17 @@ Alias: `/nxcore`, `/nx`
 - `/nxcore` atau `/nxcore help`: menampilkan daftar perintah dan pintasan NX yang aktif
 - `/nxcore modules` atau `/nxcore list`: melihat plugin NX yang sedang dimuat
 - `/nxcore version` atau `/nxcore ver`: menampilkan versi dan pembuat
+- `/nxcore vars list|info <namespace>|parse <teks>`: memeriksa dan menguji variabel
+- `/nxcore vars parsefor <player> <teks>`: parse variabel untuk player tertentu yang sedang online (OP atau konsol)
 - `/nxcore reload`: memuat ulang `NXCore` dan modul NX yang terhubung (OP atau konsol)
 
 ## Config
 
-Dibuat otomatis di `plugins/data/nxcore/config.toml`. Bahasa default adalah `lang = "en"` (ubah ke `"id"` untuk Bahasa Indonesia), lengkap dengan opsi `prefix` dan `join_welcome`.
+Dibuat otomatis di `plugins/data/nxcore/config.toml` (migrasi otomatis lewat `config_version`).
+
+- `[general]`: `lang` (`"en"` atau `"id"`), `prefix`, `join_welcome`
+- `[vars]`: `enabled`, `refresh_ticks` (`10..200`), `timezone_offset_hours` (`-12..14`), `timezone_label`
+- `[custom_vars]`: pasangan key-value statis yang diekspos sebagai `%nx_<key>%` ke semua plugin NX yang terhubung
 
 ## Instalasi
 

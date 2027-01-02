@@ -14,11 +14,17 @@ Aliases: `/nxcore`, `/nx`
 - `/nxcore` or `/nxcore help`: show commands and active NX shortcuts
 - `/nxcore modules` or `/nxcore list`: list loaded NX plugins
 - `/nxcore version` or `/nxcore ver`: show version and author
+- `/nxcore vars list|info <namespace>|parse <text>`: inspect and test variables
+- `/nxcore vars parsefor <player> <text>`: parse variables for a specific online player (OP or console)
 - `/nxcore reload`: reload `NXCore` and connected NX modules (OP or console)
 
 ## Config
 
-Generated at `plugins/data/nxcore/config.toml`. Defaults to `lang = "en"` (set `"id"` for Indonesian), with `prefix` and `join_welcome`.
+Generated at `plugins/data/nxcore/config.toml` (auto-migrates with `config_version`).
+
+- `[general]`: `lang` (`"en"` or `"id"`), `prefix`, `join_welcome`
+- `[vars]`: `enabled`, `refresh_ticks` (`10..200`), `timezone_offset_hours` (`-12..14`), `timezone_label`
+- `[custom_vars]`: static key-value pairs exposed as `%nx_<key>%` across connected NX plugins
 
 ## Install
 

@@ -1,6 +1,47 @@
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub const CONFIG_VERSION: u32 = 2;
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn atomic_write(target: &Path, body: &str) -> Result<(), String> {
+    if let Some(parent) = target.parent()
+        && !parent.as_os_str().is_empty()
+        && !parent.exists()
+        && let Err(err) = fs::create_dir_all(parent)
+    {
+        return Err(format!("failed to create data folder: {err}"));
+    }
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    let name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("file");
+    let tmp = target.with_file_name(format!(".{name}.{nanos}.{seq}.tmp"));
+    let write_res = (|| -> std::io::Result<()> {
+        let mut f = File::create(&tmp)?;
+        f.write_all(body.as_bytes())?;
+        f.sync_all()?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("failed to write {}: {err}", tmp.display()));
+    }
+    if let Err(err) = fs::rename(&tmp, target) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("failed to replace {}: {err}", target.display()));
+    }
+    Ok(())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lang {
@@ -105,6 +146,7 @@ fn unescape_toml_string(raw: &str) -> String {
 
 #[derive(Debug, Clone)]
 pub struct CoreConfig {
+    pub config_version: u32,
     pub lang: Lang,
     pub prefix: String,
     pub join_welcome: bool,
@@ -112,6 +154,9 @@ pub struct CoreConfig {
     pub vars_refresh_ticks: u64,
     pub timezone_offset_hours: i32,
     pub timezone_label: String,
+    pub gui_preserve_cursor: bool,
+    pub gui_open_guard_ticks: u64,
+    pub gui_click_cooldown_ms: u64,
     pub placeholders: BTreeMap<String, String>,
 }
 
@@ -122,6 +167,7 @@ impl Default for CoreConfig {
         placeholders.insert("tagline".to_string(), "Survival".to_string());
         placeholders.insert("server_ip".to_string(), "play.example.com".to_string());
         Self {
+            config_version: CONFIG_VERSION,
             lang: Lang::En,
             prefix: "[NX]".to_string(),
             join_welcome: false,
@@ -129,6 +175,9 @@ impl Default for CoreConfig {
             vars_refresh_ticks: 20,
             timezone_offset_hours: 0,
             timezone_label: "UTC".to_string(),
+            gui_preserve_cursor: true,
+            gui_open_guard_ticks: 3,
+            gui_click_cooldown_ms: 80,
             placeholders,
         }
     }
@@ -140,7 +189,7 @@ const CONFIG_HEADER: &str = r#"#  _   ___  ______
 # | |\  |/  \ |__| (_) | | |  __/
 # |_| \_/_/\_\____\___/|_|  \___|
 #
-# Shared base plugin and dynamic variable engine for the NX suite on Pumpkin 0.3.0+
+# Shared base plugin and dynamic variable engine for the NX suite on Pumpkin 0.3.1+
 # Author: JustSEMI
 # Reload: /nx reload
 "#;
@@ -154,6 +203,7 @@ impl CoreConfig {
         format!(
             "{CONFIG_HEADER}\n\
              [general]\n\
+             config_version = {}\n\
              # Output language for /nx commands: \"en\" or \"id\" (default: \"en\")\n\
              lang = \"{}\"\n\
              # Prefix shown before /nx messages (supports &, &#RRGGBB, <gradient:#A:#B>, <rainbow>)\n\
@@ -169,9 +219,17 @@ impl CoreConfig {
              timezone_offset_hours = {}\n\
              # Label appended to %server_time% (for example \"UTC\" or \"WIB\"; leave empty to omit)\n\
              timezone_label = \"{}\"\n\n\
+             [gui]\n\
+             # Refresh open NX chest GUIs in place so clicks do not reset the cursor to center (default: true)\n\
+             preserve_cursor = {}\n\
+             # Grace window in ticks to ignore stray close events right after opening a GUI (0..20)\n\
+             open_guard_ticks = {}\n\
+             # Shared anti-spam click cooldown in milliseconds across NX GUIs (0..1000)\n\
+             click_cooldown_ms = {}\n\n\
              [custom_vars]\n\
              # Custom static variables exposed as %nx_<key>% across connected modules\n\
              {custom_lines}",
+            self.config_version,
             self.lang.as_str(),
             escape_toml_string(&self.prefix),
             self.join_welcome,
@@ -179,6 +237,9 @@ impl CoreConfig {
             self.vars_refresh_ticks,
             self.timezone_offset_hours,
             escape_toml_string(&self.timezone_label),
+            self.gui_preserve_cursor,
+            self.gui_open_guard_ticks,
+            self.gui_click_cooldown_ms,
         )
     }
 
@@ -217,6 +278,11 @@ impl CoreConfig {
                 continue;
             }
             match (section.as_str(), key) {
+                ("general" | "", "config_version") => {
+                    if let Ok(v) = val.parse::<u32>() {
+                        self.config_version = v;
+                    }
+                }
                 ("general" | "", "lang") => {
                     if let Some(lang) = Lang::parse(val) {
                         self.lang = lang;
@@ -254,6 +320,21 @@ impl CoreConfig {
                         self.timezone_label = parsed;
                     }
                 }
+                ("gui", "preserve_cursor") => {
+                    if let Ok(v) = val.parse::<bool>() {
+                        self.gui_preserve_cursor = v;
+                    }
+                }
+                ("gui", "open_guard_ticks") => {
+                    if let Ok(v) = val.parse::<u64>() {
+                        self.gui_open_guard_ticks = v.clamp(0, 20);
+                    }
+                }
+                ("gui", "click_cooldown_ms") => {
+                    if let Ok(v) = val.parse::<u64>() {
+                        self.gui_click_cooldown_ms = v.clamp(0, 1000);
+                    }
+                }
                 _ => {}
             }
         }
@@ -279,10 +360,14 @@ pub fn load_or_create_config(data_dir: &Path) -> Result<CoreConfig, String> {
     if path.exists() {
         let content = fs::read_to_string(&path)
             .map_err(|err| format!("failed to read config.toml: {err}"))?;
+        cfg.config_version = 0;
         cfg.parse_into(&content);
+        if cfg.config_version < CONFIG_VERSION {
+            cfg.config_version = CONFIG_VERSION;
+            atomic_write(&path, &cfg.to_toml())?;
+        }
     } else {
-        fs::write(&path, cfg.to_toml())
-            .map_err(|err| format!("failed to write config.toml: {err}"))?;
+        atomic_write(&path, &cfg.to_toml())?;
     }
     Ok(cfg)
 }
@@ -328,6 +413,7 @@ mod tests {
         assert_eq!(reparsed.vars_refresh_ticks, 10);
         assert_eq!(reparsed.timezone_offset_hours, 7);
         assert_eq!(reparsed.timezone_label, "WIB");
+        assert_eq!(reparsed.config_version, CONFIG_VERSION);
         assert_eq!(reparsed.placeholders.get("discord").map(String::as_str), Some("discord.gg/demo"));
 
         let mut escaped = CoreConfig::default();

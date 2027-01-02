@@ -17,13 +17,14 @@ pub const MAX_IPC_MESSAGE_LEN: usize = 8192;
 pub const RESERVED_NAMESPACES: [&str; 3] = ["server", "player", "nx"];
 
 // Canonical NX namespace to expected plugin sender name mapping.
-const CANONICAL_NAMESPACES: [(&str, &str); 6] = [
+const CANONICAL_NAMESPACES: [(&str, &str); 7] = [
     ("nxskills", "nxskills"),
     ("nxquests", "nxquests"),
     ("nxtrade", "nxtrade"),
     ("nxauth", "nxauth"),
     ("nxessentials", "nxessentials"),
     ("nxtab", "nxtab"),
+    ("nxshop", "nxshop"),
 ];
 
 pub fn is_valid_ident(raw: &str) -> bool {
