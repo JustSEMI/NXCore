@@ -1,6 +1,6 @@
 [package]
 name = "nxcore"
-version = "0.2.3"
+version = "0.3.0"
 edition = "2024"
 authors = ["JustSEMI"]
 description = "Core runtime dependency and dynamic variable engine for the NX plugin suite on Pumpkin."
